@@ -1,5 +1,7 @@
 # Text-to-MIDI Guitar Notation System
 
+NOTE: this script was generated 100% with ChatGPT.
+
 A lightweight text-based notation system for quickly sketching harmonic ideas and converting them into MIDI.
 
 Designed for guitar-oriented writing: chords, register shifts, and global tuning offsets without traditional staff notation.
