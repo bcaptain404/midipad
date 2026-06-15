@@ -88,6 +88,29 @@ def parse(tokens):
 
     return events
 
+STRING_MIDI = [40, 45, 50, 55, 59, 64]  # E2 A2 D3 G3 B3 E4
+
+
+def parse_fingering(token):
+    """
+    Converts guitar tab-style voicing like x30023 into MIDI notes.
+    """
+    notes = []
+
+    # ensure 6 strings
+    if len(token) != 6:
+        return None
+
+    for i, ch in enumerate(token):
+        if ch.lower() == "x":
+            continue
+        if ch.isdigit():
+            notes.append(STRING_MIDI[i] + int(ch))
+        else:
+            return None
+
+    return notes
+
 
 def main():
     if len(sys.argv) < 2:
@@ -112,8 +135,15 @@ def main():
 
         _, chord, staccato, slide, oct_shift, tuning = ev
 
-        if chord in BASE_CHORDS:
-            notes = BASE_CHORDS[chord]
+        notes = parse_fingering(chord)
+
+        if notes is None:
+            # fallback to chord dictionary (Em, G, etc.)
+            if chord in BASE_CHORDS:
+                notes = BASE_CHORDS[chord]
+            else:
+                continue  # unknown token
+
             notes = shift_octave(notes, oct_shift)
             notes = apply_tuning(notes, tuning)
 
