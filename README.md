@@ -6,6 +6,10 @@ A lightweight text-based notation system for quickly sketching harmonic ideas an
 
 Designed for guitar-oriented writing: chords, register shifts, and global tuning offsets without traditional staff notation.
 
+Example usage: ./midipad.py '^^ Em F G C. E' && { sleep 0.1 ; vlc out.mid ;  }
+
+TODO: more notation for timing (half-notes, etc)
+
 ---
 
 ## Overview
