@@ -3,34 +3,67 @@
 from midiutil import MIDIFile
 import sys
 
-# --- base guitar-friendly triads (root position) ---
-BASE_CHORDS = {
-    "C":  [60, 64, 67],
-    "D":  [62, 66, 69],
-    "E":  [64, 67, 71],
-    "F":  [65, 69, 72],
-    "G":  [67, 71, 74],
-    "A":  [69, 73, 76],
-    "B":  [71, 75, 79],
-
-    "Cm": [60, 63, 67],
-    "Dm": [62, 65, 69],
-    "Em": [64, 67, 71],
-    "Fm": [65, 68, 72],
-    "Gm": [67, 70, 74],
-    "Am": [69, 72, 76],
-    "Bm": [71, 74, 78],
-}
+# ----------------------------
+# GUITAR FINGERING MAP
+# ----------------------------
+STRING_MIDI = [40, 45, 50, 55, 59, 64]  # E A D G B E
 
 
-def shift_octave(notes, shift):
-    return [n + (12 * shift) for n in notes]
+def parse_fingering(token):
+    if len(token) != 6:
+        return None
+
+    notes = []
+    for i, ch in enumerate(token):
+        if ch.lower() == "x":
+            continue
+        if ch.isdigit():
+            notes.append(STRING_MIDI[i] + int(ch))
+        else:
+            return None
+    return notes
 
 
-def apply_tuning(notes, tuning):
-    return [n + tuning for n in notes]
+# ----------------------------
+# NORMALIZATION (FIXED + RELIABLE)
+# ----------------------------
+def normalize(token):
+    token = token.strip()
+
+    # remove articulation noise
+    token = token.replace(".", "")
+    token = token.replace(",", "")
+
+    # unify casing
+    token = token.upper()
+
+    # enharmonic mapping (FULLY CONSISTENT)
+    enharmonics = {
+        "DB": "C#",
+        "C#": "C#",
+
+        "EB": "D#",
+        "D#": "D#",
+
+        "E#": "F",
+        "FB": "E",
+
+        "GB": "F#",
+        "F#": "F#",
+
+        "AB": "G#",
+        "G#": "G#",
+
+        "BB": "A#",
+        "A#": "A#",
+    }
+
+    return enharmonics.get(token, token)
 
 
+# ----------------------------
+# TOKEN PARSER
+# ----------------------------
 def parse(tokens):
     events = []
 
@@ -39,20 +72,16 @@ def parse(tokens):
 
     for raw in tokens:
         token = raw.strip()
-
         if not token:
             continue
 
-        # HOLD
         if token == "~":
             events.append(("HOLD",))
             continue
 
-        # structural separator
         if token == ";":
             continue
 
-        # global tuning shift (^ / v)
         for c in token:
             if c == "^":
                 tuning_state += 1
@@ -61,7 +90,6 @@ def parse(tokens):
 
         token = token.replace("^", "").replace("v", "")
 
-        # octave shift (> / <)
         for c in token:
             if c == ">":
                 octave_state += 1
@@ -70,15 +98,10 @@ def parse(tokens):
 
         token = token.replace(">", "").replace("<", "")
 
-        if not token:
-            continue
-
-        # staccato
         staccato = token.endswith(".")
         if staccato:
             token = token[:-1]
 
-        # slide
         slide = None
         if "/" in token:
             base, slide = token.split("/")
@@ -88,33 +111,56 @@ def parse(tokens):
 
     return events
 
-STRING_MIDI = [40, 45, 50, 55, 59, 64]  # E2 A2 D3 G3 B3 E4
+
+# ----------------------------
+# BASE CHORDS (ALL KEYS CONSISTENT)
+# ----------------------------
+BASE_CHORDS = {
+    "C":  [60, 64, 67],
+    "C#": [61, 65, 68],
+    "D":  [62, 66, 69],
+    "D#": [63, 67, 70],
+    "E":  [64, 67, 71],
+    "F":  [65, 69, 72],
+    "F#": [66, 70, 73],
+    "G":  [67, 71, 74],
+    "G#": [68, 72, 75],
+    "A":  [69, 73, 76],
+    "A#": [70, 74, 77],
+    "B":  [71, 75, 79],
+
+    "CM": [60, 63, 67],
+    "C#M": [61, 64, 68],
+    "DM": [62, 65, 69],
+    "D#M": [63, 66, 70],
+    "EM": [64, 67, 71],
+    "FM": [65, 68, 72],
+    "F#M": [66, 69, 73],
+    "GM": [67, 70, 74],
+    "G#M": [68, 71, 75],
+    "AM": [69, 72, 76],
+    "A#M": [70, 73, 77],
+    "BM": [71, 74, 78],
+}
 
 
-def parse_fingering(token):
-    """
-    Converts guitar tab-style voicing like x30023 into MIDI notes.
-    """
-    notes = []
-
-    # ensure 6 strings
-    if len(token) != 6:
-        return None
-
-    for i, ch in enumerate(token):
-        if ch.lower() == "x":
-            continue
-        if ch.isdigit():
-            notes.append(STRING_MIDI[i] + int(ch))
-        else:
-            return None
-
-    return notes
+# ----------------------------
+# TRANSFORMS
+# ----------------------------
+def shift_octave(notes, shift):
+    return [n + (12 * shift) for n in notes]
 
 
+def apply_tuning(notes, tuning):
+    return [n + tuning for n in notes]
+
+
+# ----------------------------
+# MAIN
+# ----------------------------
 def main():
     if len(sys.argv) < 2:
-        print('Usage: ./to_midi.py "vvv Em ~ C ~ ; G ~ Fm. Fm/A~"')
+        print('Usage: ./to_midi.py "Em x30023 ~ Eb ~ F#m."')
         sys.exit(1)
 
     tokens = sys.argv[1].split()
@@ -135,25 +181,46 @@ def main():
 
         _, chord, staccato, slide, oct_shift, tuning = ev
 
+        # ----------------------------
+        # NORMALIZE (THIS FIXES EB)
+        # ----------------------------
+        chord = normalize(chord)
+        if slide:
+            slide = normalize(slide)
+
+        # ----------------------------
+        # PRIORITY 1: fingering
+        # ----------------------------
         notes = parse_fingering(chord)
 
+        # ----------------------------
+        # PRIORITY 2: chord fallback
+        # ----------------------------
         if notes is None:
-            # fallback to chord dictionary (Em, G, etc.)
             if chord in BASE_CHORDS:
                 notes = BASE_CHORDS[chord]
             else:
-                continue  # unknown token
+                time += step
+                continue
 
-            notes = shift_octave(notes, oct_shift)
-            notes = apply_tuning(notes, tuning)
+        notes = shift_octave(notes, oct_shift)
+        notes = apply_tuning(notes, tuning)
 
-            dur = step * (0.25 if staccato else 1.0)
+        dur = step * (0.25 if staccato else 1.0)
 
-            for n in notes:
-                midi.addNote(track, channel, n, time, dur, 100)
+        for n in notes:
+            midi.addNote(track, channel, n, time, dur, 100)
 
-            if slide and slide in BASE_CHORDS:
+        # ----------------------------
+        # slide support
+        # ----------------------------
+        if slide:
+            slide_notes = parse_fingering(slide)
+
+            if slide_notes is None and slide in BASE_CHORDS:
                 slide_notes = BASE_CHORDS[slide]
+
+            if slide_notes:
                 slide_notes = shift_octave(slide_notes, oct_shift)
                 slide_notes = apply_tuning(slide_notes, tuning)
 
