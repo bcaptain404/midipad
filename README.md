@@ -2,13 +2,17 @@
 
 NOTE: this script was generated 100% with ChatGPT.
 
-A lightweight text-based notation system for quickly sketching harmonic ideas and converting them into MIDI.
+A lightweight text-based notation system for sketching guitar-based harmonic ideas and converting them into MIDI.
 
-Designed for guitar-oriented writing: chords, register shifts, and global tuning offsets without traditional staff notation.
+Designed for guitar-oriented writing: chords, fingerings, register shifts, and tuning offsets without staff notation.
 
-Example usage: ./midipad.py '^^ Em F G C. E' && { sleep 0.1 ; vlc out.mid ;  }
+---
 
-TODO: more notation for timing (half-notes, etc)
+## Example usage
+
+```bash
+./midipad.py '^^ Em F G C. E' && { sleep 0.1 ; vlc out.mid ; }
+```
 
 ---
 
@@ -17,98 +21,127 @@ TODO: more notation for timing (half-notes, etc)
 Convert simple text into MIDI using stateful parsing.
 
 Supports:
-- chords (C, Em, F, etc.)
-- timing (`~`)
+- chord names (Em, Eb, F#, etc)
+- guitar fingerings (x30023)
 - octave shifts (`>` `<`)
 - tuning shifts (`^` `v`)
 - staccato (`.`)
 - slides (`/`)
+- rests (`~`)
 
 ---
 
 ## Core Concept
 
-Each token = one time step unless modified.
+Each token represents one time step unless modified.
 
 Example:
+
 Em ~ C ~ ; G ~ Fm. Fm/A~
 
 ---
 
-## Chords
+## Input Modes
 
-Major:
+### 1. Chord names
+
 C D E F G A B
+Am Em Fm Eb D# F# etc (enharmonic-safe)
 
-Minor:
-Am Em Fm etc.
+Enharmonics:
+- Eb = D#
+- Db = C#
+- E# = F
+- Fb = E
+
+---
+
+### 2. Guitar fingerings
+
+x30023
+x32010
+
+E A D G B E mapping
+
+- x = mute
+- digits = fret numbers
+
+Overrides chord names.
 
 ---
 
 ## Timing
 
-~ = hold / rest
-
-; = structural only
+~ = rest / hold
 
 ---
 
 ## Articulation
 
-. = staccato
+. = staccato (shorter note)
 
 ---
 
 ## Octave Control
 
-> raise octave (persistent)
-< lower octave (persistent)
-
-Stackable:
-> >> << etc.
+> raise octave
+< lower octave
 
 ---
 
 ## Tuning Control
 
-^ = +1 semitone (persistent)
-v = -1 semitone (persistent)
+^ +1 semitone
+v -1 semitone
 
-Example:
-vvv Em ~ C ~
+---
+
+## Slides
+
+Em/Am or x30023/x32010
+
+Creates overlap transition.
 
 ---
 
 ## Slash Chords
 
-Chord/Bass form (approximate overlay):
+Approximate symbolic overlay.
 
 Fm/A
 
 ---
 
-## Default Behavior
+## Enharmonic System
 
-Root-position triads in guitar-friendly register.
+Eb ↔ D# unified internally
+
+Db ↔ C#
+
+E# → F
+
+Fb → E
 
 ---
 
-## Example
+## Priority Order
 
-vvv Em > C ~ ; G ~ Fm. Fm/A~
+1. Guitar fingering
+2. Chord name
+3. Skip unknown
 
 ---
 
 ## Notes
 
-- Not rhythm-accurate
-- Not fretboard-constrained
-- MIDI is symbolic output
+- Not rhythm accurate
+- MIDI is symbolic, not performance-realistic
 
 ---
 
 ## Future Ideas
 
-- real guitar voicing engine
-- fretboard constraints
+- strumming engine
+- fretboard constraint solver
+- key-aware spelling (Eb vs D# context)
 - tab export
