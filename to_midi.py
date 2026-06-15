@@ -3,43 +3,75 @@
 from midiutil import MIDIFile
 import sys
 
-# --- base guitar-friendly voicings (root position triads) ---
+# --- base guitar-friendly triads (root position) ---
 BASE_CHORDS = {
-    "Em": [52, 55, 59],  # E3 G3 B3
-    "C":  [48, 52, 55],  # C3 E3 G3
-    "G":  [55, 59, 62],  # G3 B3 D4
-    "Fm": [53, 56, 60],  # F3 Ab3 C4
-    "A":  [57, 61, 64],  # A3 C#4 E4
+    "C":  [60, 64, 67],
+    "D":  [62, 66, 69],
+    "E":  [64, 67, 71],
+    "F":  [65, 69, 72],
+    "G":  [67, 71, 74],
+    "A":  [69, 73, 76],
+    "B":  [71, 75, 79],
+
+    "Cm": [60, 63, 67],
+    "Dm": [62, 65, 69],
+    "Em": [64, 67, 71],
+    "Fm": [65, 68, 72],
+    "Gm": [67, 70, 74],
+    "Am": [69, 72, 76],
+    "Bm": [71, 74, 78],
 }
+
 
 def shift_octave(notes, shift):
     return [n + (12 * shift) for n in notes]
 
 
+def apply_tuning(notes, tuning):
+    return [n + tuning for n in notes]
+
+
 def parse(tokens):
     events = []
+
     octave_state = 0
+    tuning_state = 0
 
     for raw in tokens:
         token = raw.strip()
 
-        # structural
-        if token == "~":
-            events.append(("HOLD", None))
+        if not token:
             continue
+
+        # HOLD
+        if token == "~":
+            events.append(("HOLD",))
+            continue
+
+        # structural separator
         if token == ";":
             continue
 
-        # octave state changes (persistent)
-        if ">" in token or "<" in token:
-            for c in token:
-                if c == ">":
-                    octave_state += 1
-                elif c == "<":
-                    octave_state -= 1
-            token = token.replace(">", "").replace("<", "")
-            if not token:
-                continue
+        # global tuning shift (^ / v)
+        for c in token:
+            if c == "^":
+                tuning_state += 1
+            elif c == "v":
+                tuning_state -= 1
+
+        token = token.replace("^", "").replace("v", "")
+
+        # octave shift (> / <)
+        for c in token:
+            if c == ">":
+                octave_state += 1
+            elif c == "<":
+                octave_state -= 1
+
+        token = token.replace(">", "").replace("<", "")
+
+        if not token:
+            continue
 
         # staccato
         staccato = token.endswith(".")
@@ -52,14 +84,14 @@ def parse(tokens):
             base, slide = token.split("/")
             token = base
 
-        events.append(("CHORD", token, staccato, slide, octave_state))
+        events.append(("CHORD", token, staccato, slide, octave_state, tuning_state))
 
     return events
 
 
 def main():
     if len(sys.argv) < 2:
-        print('Usage: ./to_midi.py "Em ~ C ~ ; G ~ Fm. Fm/A~"')
+        print('Usage: ./to_midi.py "vvv Em ~ C ~ ; G ~ Fm. Fm/A~"')
         sys.exit(1)
 
     tokens = sys.argv[1].split()
@@ -74,25 +106,27 @@ def main():
     step = 1
 
     for ev in events:
-        kind = ev[0]
-
-        if kind == "HOLD":
+        if ev[0] == "HOLD":
             time += step
             continue
 
-        _, chord, staccato, slide, shift = ev
+        _, chord, staccato, slide, oct_shift, tuning = ev
 
         if chord in BASE_CHORDS:
-            notes = shift_octave(BASE_CHORDS[chord], shift)
+            notes = BASE_CHORDS[chord]
+            notes = shift_octave(notes, oct_shift)
+            notes = apply_tuning(notes, tuning)
 
             dur = step * (0.25 if staccato else 1.0)
 
             for n in notes:
                 midi.addNote(track, channel, n, time, dur, 100)
 
-            # crude slide approximation
             if slide and slide in BASE_CHORDS:
-                slide_notes = shift_octave(BASE_CHORDS[slide], shift)
+                slide_notes = BASE_CHORDS[slide]
+                slide_notes = shift_octave(slide_notes, oct_shift)
+                slide_notes = apply_tuning(slide_notes, tuning)
+
                 overlap = time + dur * 0.5
                 for n in slide_notes:
                     midi.addNote(track, channel, n, overlap, step, 100)
